@@ -196,6 +196,37 @@ fn ttl_extended_for_outstanding_principal_on_write_and_read() {
     assert_eq!(ttl_after_read, PERSISTENT_BUMP);
 }
 
+#[test]
+fn ttl_extended_for_delegation_on_write_and_read() {
+    let s = setup(2);
+    let delegator = s.members.get(0).unwrap();
+    let delegatee = s.members.get(1).unwrap();
+    s.client.delegate_vote(&delegator, &delegatee);
+
+    let key = DataKey::Delegation(delegator.clone());
+    let ttl_after_write = s.env.as_contract(&s.client.address, || {
+        s.env.storage().persistent().get_ttl(&key)
+    });
+    assert_eq!(ttl_after_write, PERSISTENT_BUMP);
+
+    // Advance past PERSISTENT_THRESHOLD so the delegation's TTL drops.
+    let advance_ledgers = DAY_IN_LEDGERS + 10;
+    s.env.ledger().with_mut(|li| {
+        li.sequence_number += advance_ledgers;
+    });
+    let ttl_after_advance = s.env.as_contract(&s.client.address, || {
+        s.env.storage().persistent().get_ttl(&key)
+    });
+    assert_eq!(ttl_after_advance, PERSISTENT_BUMP - advance_ledgers);
+
+    // Reading the delegation must extend the TTL back to PERSISTENT_BUMP.
+    assert_eq!(s.client.get_delegate(&delegator), Some(delegatee));
+    let ttl_after_read = s.env.as_contract(&s.client.address, || {
+        s.env.storage().persistent().get_ttl(&key)
+    });
+    assert_eq!(ttl_after_read, PERSISTENT_BUMP);
+}
+
 // ==================== TreasuryProposal (#737) ====================
 
 /// Far enough past PERSISTENT_THRESHOLD that any touch must extend the entry.

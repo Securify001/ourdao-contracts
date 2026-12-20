@@ -685,6 +685,23 @@
       "required": ["delegator", "delegatee"],
       "additionalProperties": false
     },
+    "doc_attn": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "proposal_id": {
+          "type": "integer"
+        },
+        "caller": {
+          "type": "string",
+          "format": "address"
+        }
+      },
+      "required": ["kind", "proposal_id", "caller"],
+      "additionalProperties": false
+    },
     "name_rel": {
       "type": "object",
       "properties": {
