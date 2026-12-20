@@ -560,3 +560,56 @@ fn reveal_during_commit_phase_returns_not_yet_revealed() {
         ProposalStatus::Pending
     );
 }
+
+// Issue #626: private (commit-reveal) treasury withdrawal denominated in a
+// non-base whitelisted asset must pay out that asset end to end.
+#[test]
+fn private_treasury_withdrawal_in_non_base_asset_pays_out_that_asset() {
+    let s = setup(3);
+    let proposer = s.members.get(0).unwrap();
+    let v1 = s.members.get(1).unwrap();
+    let v2 = s.members.get(2).unwrap();
+    let dest = Address::generate(&s.env);
+    let reason = String::from_str(&s.env, "secret asset grant");
+    let asset = whitelist_second_asset(&s, 5_000);
+
+    let pid = s.client.propose_withdrawal_in_asset(
+        &proposer,
+        &600,
+        &asset.address,
+        &dest,
+        &reason,
+        &true,
+    );
+
+    let salt1 = BytesN::from_array(&s.env, &[7u8; 32]);
+    let salt2 = BytesN::from_array(&s.env, &[9u8; 32]);
+    let c1 = compute_commitment(&s.env, &v1, pid, true, &salt1);
+    let c2 = compute_commitment(&s.env, &v2, pid, true, &salt2);
+    s.client.commit_treasury_vote(&v1, &pid, &c1);
+    s.client.commit_treasury_vote(&v2, &pid, &c2);
+
+    advance(&s.env, VOTING_PERIOD + 1);
+
+    s.client.reveal_treasury_vote(&v1, &pid, &true, &salt1);
+    assert_eq!(
+        s.client.get_treasury_proposal(&pid).unwrap().status,
+        ProposalStatus::Pending
+    );
+    assert_eq!(asset.balance(&dest), 0);
+
+    // The second reveal reaches the threshold and executes the payout.
+    s.client.reveal_treasury_vote(&v2, &pid, &true, &salt2);
+    assert_eq!(
+        s.client.get_treasury_proposal(&pid).unwrap().status,
+        ProposalStatus::Executed
+    );
+    assert_eq!(asset.balance(&dest), 600);
+    assert_eq!(s.token.balance(&dest), 0);
+    assert_eq!(
+        s.client.get_treasury_balance_in_asset(&asset.address),
+        4_400
+    );
+    assert!(emitted(&s.env, "tre_asset"));
+    assert!(emitted(&s.env, "tre_exec"));
+}

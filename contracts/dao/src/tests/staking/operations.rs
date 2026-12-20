@@ -390,3 +390,32 @@ fn unstake_distinguishes_vote_lock_from_active_loan() {
         Err(Ok(Error::HasActiveLoan))
     );
 }
+
+// Issue #633: a second stake() resets the unstake cooldown for the whole
+// balance, measured from the most recent stake, not the first one.
+#[test]
+fn second_stake_restarts_cooldown_from_most_recent_stake() {
+    let mut p = policy();
+    p.cooldown_period = 1_000;
+    let s = DAOBuilder::new().with_members(1).with_policy(p).build();
+    let staker = s.members.get(0).unwrap();
+
+    s.client.stake(&staker, &100);
+    advance(&s.env, 800);
+    // Second stake at t+800 overwrites the stake timestamp.
+    s.client.stake(&staker, &1);
+    assert_eq!(s.client.get_stake(&staker), 101);
+
+    // t+1100: the first stake's cooldown has elapsed (t+1000), but the
+    // cooldown measured from the second stake (ends t+1800) has not.
+    advance(&s.env, 300);
+    assert_eq!(
+        s.client.try_unstake(&staker, &100),
+        Err(Ok(Error::CooldownActive))
+    );
+
+    // t+1800: the cooldown measured from the second stake has elapsed.
+    advance(&s.env, 700);
+    s.client.unstake(&staker, &100);
+    assert_eq!(s.client.get_stake(&staker), 1);
+}

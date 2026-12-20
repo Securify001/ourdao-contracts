@@ -195,3 +195,38 @@ fn every_proposal_kind_follows_the_document_extension_contract() {
         }
     }
 }
+
+// Issue #629: attach_document on a loan proposal denominated in a non-base
+// asset. Document ownership and editing-phase checks do not depend on the
+// loan's asset.
+#[test]
+fn attach_document_on_loan_in_non_base_asset() {
+    let s = setup(3);
+    let borrower = s.members.get(0).unwrap();
+    let stranger = s.members.get(1).unwrap();
+    let asset = whitelist_second_asset(&s, 10_000);
+
+    let pid = s.client.request_loan_in_asset(
+        &borrower,
+        &1_000,
+        &asset.address,
+        &Some(String::from_str(&s.env, "QmLoanMetadataCid")),
+    );
+
+    let cid = Bytes::from_array(&s.env, b"QmNonBaseLoanDocCid123");
+
+    // Still only the proposer may attach.
+    let res = s
+        .client
+        .try_attach_document(&stranger, &ProposalKind::Loan, &pid, &cid);
+    assert_eq!(res, Err(Ok(Error::NotProposalOwner)));
+
+    let res = s
+        .client
+        .try_attach_document(&borrower, &ProposalKind::Loan, &pid, &cid);
+    assert!(res.is_ok());
+    assert_eq!(
+        s.client.get_document(&ProposalKind::Loan, &pid),
+        Some(cid.clone())
+    );
+}

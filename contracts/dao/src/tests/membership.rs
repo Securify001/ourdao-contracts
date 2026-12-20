@@ -640,3 +640,33 @@ fn list_members_pages_in_join_order() {
     assert!(s.client.list_members(&3, &1).is_empty());
     assert!(s.client.list_members(&5, &1).is_empty());
 }
+
+// Issue #632: claim_rewards followed by exit_dao in the same scenario must
+// settle the member's pending yield exactly once.
+#[test]
+fn claim_rewards_then_exit_dao_settles_yield_exactly_once() {
+    let s = setup(3);
+    let borrower = s.members.get(0).unwrap();
+    let v1 = s.members.get(1).unwrap();
+    let v2 = s.members.get(2).unwrap();
+
+    let pid = s.client.request_loan(&borrower, &1_000, &None);
+    advance(&s.env, EDITING + 1);
+    s.client.vote_on_loan_proposal(&v1, &pid, &true);
+    s.client.vote_on_loan_proposal(&v2, &pid, &true);
+    s.client.repay_loan(&borrower, &0);
+
+    // Accrue yield, then claim it.
+    let accrued = s.client.get_pending_yield(&v1);
+    assert!(accrued > 0);
+    let before_claim = s.token.balance(&v1);
+    assert_eq!(s.client.claim_rewards(&v1), accrued);
+    assert_eq!(s.token.balance(&v1) - before_claim, accrued);
+    assert_eq!(s.client.get_pending_yield(&v1), 0);
+
+    // Exit straight after the claim: only share + stake + 0 yield is paid.
+    let share = s.client.calculate_exit_share(&v1);
+    let before_exit = s.token.balance(&v1);
+    s.client.exit_dao(&v1);
+    assert_eq!(s.token.balance(&v1) - before_exit, share);
+}
