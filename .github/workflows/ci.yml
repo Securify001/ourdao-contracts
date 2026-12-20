@@ -31,7 +31,9 @@ jobs:
           rustc -V
 
       # Same cache as build-and-test, under its own key so this job's smaller
-      # `target` dir never takes the slot build-and-test saves into.
+      # `target` dir never takes the slot build-and-test saves into. Keep this
+      # key distinct from integration.yml's `test` job cache key (#726) so the
+      # two workflows do not overwrite each other's build cache.
       - name: Cache cargo registry and build
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:

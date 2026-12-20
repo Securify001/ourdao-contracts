@@ -547,3 +547,182 @@ fn seed_stakes_includes_last_stake_timestamp_for_cooldown_enforcement() {
     s.client.unstake(&member, &300);
     assert_eq!(s.client.get_stake(&member), 0);
 }
+
+// ==================== issue #733: baseline per-entrypoint seed_* coverage ====================
+
+#[test]
+fn seed_members_round_trips_via_get_member() {
+    let s = setup(0);
+    let addr = Address::generate(&s.env);
+    let member = seeded_member(&s.env, &addr, false);
+
+    s.client
+        .seed_members(&s.admin, &Vec::from_array(&s.env, [member.clone()]));
+
+    assert_eq!(s.client.get_member(&addr), Some(member));
+    assert_eq!(s.client.get_total_members(), 1);
+    assert_eq!(s.client.get_active_members(), 1);
+}
+
+#[test]
+fn seed_stakes_round_trips_via_get_stake() {
+    let s = setup(0);
+    let addr = Address::generate(&s.env);
+    let entry = SeedStakeEntry {
+        address: addr.clone(),
+        amount: 250,
+        last_stake: s.env.ledger().timestamp(),
+    };
+
+    s.client
+        .seed_stakes(&s.admin, &Vec::from_array(&s.env, [entry]));
+
+    assert_eq!(s.client.get_stake(&addr), 250);
+}
+
+#[test]
+fn seed_pending_yield_round_trips_via_get_pending_yield() {
+    let s = setup(0);
+    let addr = Address::generate(&s.env);
+    let entry = SeedYieldEntry {
+        address: addr.clone(),
+        amount: 75,
+    };
+
+    s.client
+        .seed_pending_yield(&s.admin, &Vec::from_array(&s.env, [entry]));
+
+    assert_eq!(s.client.get_pending_yield(&addr), 75);
+}
+
+#[test]
+fn seed_loans_round_trips_via_get_loan() {
+    let s = setup(0);
+    let borrower = Address::generate(&s.env);
+    s.client.seed_members(
+        &s.admin,
+        &Vec::from_array(&s.env, [seeded_member(&s.env, &borrower, true)]),
+    );
+    let loan = seeded_loan(&s.env, 7, &borrower, LoanStatus::Active);
+
+    s.client
+        .seed_loans(&s.admin, &Vec::from_array(&s.env, [loan.clone()]));
+
+    assert_eq!(s.client.get_loan(&7), Some(loan));
+}
+
+#[test]
+fn seed_names_round_trips_via_resolve_name() {
+    let s = setup(0);
+    let owner = Address::generate(&s.env);
+    let name = soroban_sdk::String::from_str(&s.env, "alice");
+    let entry = SeedNameEntry {
+        name: name.clone(),
+        owner: owner.clone(),
+    };
+
+    s.client
+        .seed_names(&s.admin, &Vec::from_array(&s.env, [entry]));
+
+    assert_eq!(s.client.resolve_name(&name), Some(owner.clone()));
+    assert_eq!(s.client.name_of(&owner), Some(name));
+}
+
+#[test]
+fn seed_docs_round_trips_via_get_document() {
+    let s = setup(0);
+    let hash = soroban_sdk::Bytes::from_array(&s.env, b"QmBaselineDocHash");
+    let entry = SeedDocEntry {
+        kind: ProposalKind::Loan,
+        proposal_id: 9,
+        content_hash: hash.clone(),
+    };
+
+    s.client
+        .seed_docs(&s.admin, &Vec::from_array(&s.env, [entry]));
+
+    assert_eq!(s.client.get_document(&ProposalKind::Loan, &9), Some(hash));
+}
+
+#[test]
+fn seed_entrypoints_reject_non_admin_while_open() {
+    let s = setup(0);
+    let outsider = Address::generate(&s.env);
+    let target = Address::generate(&s.env);
+    let name = soroban_sdk::String::from_str(&s.env, "bob");
+    let hash = soroban_sdk::Bytes::from_array(&s.env, b"QmUnauthorizedDoc");
+
+    assert!(!s.client.is_seeding_locked());
+
+    let members = Vec::from_array(&s.env, [seeded_member(&s.env, &target, false)]);
+    let stakes = Vec::from_array(
+        &s.env,
+        [SeedStakeEntry {
+            address: target.clone(),
+            amount: 100,
+            last_stake: s.env.ledger().timestamp(),
+        }],
+    );
+    let yields = Vec::from_array(
+        &s.env,
+        [SeedYieldEntry {
+            address: target.clone(),
+            amount: 50,
+        }],
+    );
+    let loans = Vec::from_array(
+        &s.env,
+        [seeded_loan(&s.env, 10, &target, LoanStatus::Repaid)],
+    );
+    let names = Vec::from_array(
+        &s.env,
+        [SeedNameEntry {
+            name: name.clone(),
+            owner: target.clone(),
+        }],
+    );
+    let docs = Vec::from_array(
+        &s.env,
+        [SeedDocEntry {
+            kind: ProposalKind::Loan,
+            proposal_id: 10,
+            content_hash: hash,
+        }],
+    );
+
+    assert_eq!(
+        s.client.try_seed_members(&outsider, &members),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.get_member(&target), None);
+
+    assert_eq!(
+        s.client.try_seed_stakes(&outsider, &stakes),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.get_stake(&target), 0);
+
+    assert_eq!(
+        s.client.try_seed_pending_yield(&outsider, &yields),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.get_pending_yield(&target), 0);
+
+    assert_eq!(
+        s.client.try_seed_loans(&outsider, &loans),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.get_loan(&10), None);
+
+    assert_eq!(
+        s.client.try_seed_names(&outsider, &names),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.resolve_name(&name), None);
+
+    assert_eq!(
+        s.client.try_seed_docs(&outsider, &docs),
+        Err(Ok(Error::NotAdmin))
+    );
+    assert_eq!(s.client.get_document(&ProposalKind::Loan, &10), None);
+}

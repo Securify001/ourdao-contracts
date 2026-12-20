@@ -399,7 +399,11 @@ fn vote_on_loan_proposal_internal(
     // Read the policy and the active-member count once per call (#355).
     let policy = storage::get_policy(env)?;
     let threshold = approval_threshold(env, &policy)?;
-    // Quorum is fixed against the electorate snapshotted at creation (#73).
+    // Quorum is fixed against the full electorate snapshotted at creation (#73),
+    // intentionally including the borrower even though they cannot vote (#327).
+    // Keeping the borrower in the denominator makes loan approval marginally
+    // harder as a safeguard against borrower-adjacent vote manipulation (#728;
+    // see Invariant G7 in docs/INVARIANTS.md).
     let required = util::required_votes(proposal.active_members, threshold);
     if proposal.for_votes >= required && proposal.status == ProposalStatus::Pending {
         proposal.status = ProposalStatus::ApprovedPendingDisbursement;

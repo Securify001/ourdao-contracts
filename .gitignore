@@ -15,3 +15,7 @@
 
 # Built TypeScript bindings (npm run build in bindings/ts)
 /bindings/ts/dist
+
+# cargo-mutants output
+mutants.out/
+mutants.out.old/

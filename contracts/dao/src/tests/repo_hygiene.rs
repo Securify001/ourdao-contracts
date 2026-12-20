@@ -263,3 +263,65 @@ fn integration_test_job_declares_least_privilege_permissions() {
     assert!(job.contains("    permissions:\n      contents: read\n"));
     assert!(!job.contains(": write"));
 }
+
+// ==================== issue #726: distinct workflow cache keys ====================
+fn cache_key_in_job(workflow: &str, job: &str) -> String {
+    workflow_job(workflow, job)
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("key: ").map(String::from))
+        .unwrap_or_else(|| panic!("job `{job}` must define a cache key"))
+}
+
+#[test]
+fn ci_check_and_integration_test_use_distinct_cache_keys() {
+    let ci = read(".github/workflows/ci.yml");
+    let integration = read(".github/workflows/integration.yml");
+
+    let ci_key = cache_key_in_job(&ci, "check");
+    let integration_key = cache_key_in_job(&integration, "test");
+
+    assert_ne!(
+        ci_key, integration_key,
+        "ci.yml's check job and integration.yml's test job must not share a cache key"
+    );
+    assert!(
+        workflow_job(&ci, "check").contains("integration.yml"),
+        "ci.yml's check job must explain why its cache key stays distinct from integration.yml"
+    );
+    assert!(
+        workflow_job(&integration, "test").contains("ci.yml"),
+        "integration.yml's test job must explain why its cache key stays distinct from ci.yml"
+    );
+}
+
+// ==================== issue #728: loan quorum denominator documented ====================
+#[test]
+fn loan_proposal_quorum_denominator_is_documented() {
+    let loans = read("contracts/dao/src/loans.rs");
+    let invariants = read("docs/INVARIANTS.md");
+
+    assert!(
+        loans.contains("intentionally including the borrower") && loans.contains("Invariant G7"),
+        "loans.rs must document why loan-proposal quorum includes the borrower"
+    );
+    assert!(
+        invariants.contains("### G7 — Loan-proposal quorum denominator includes the borrower")
+            && invariants.contains("Error::BorrowerCannotVote"),
+        "docs/INVARIANTS.md must document Invariant G7 for the borrower-inclusive quorum denominator"
+    );
+}
+
+// ==================== issue #731: ignore cargo-mutants output ====================
+#[test]
+fn gitignore_excludes_cargo_mutants_output_dirs() {
+    let gitignore = read(".gitignore");
+    let entries: Vec<&str> = gitignore.lines().map(str::trim).collect();
+    assert!(
+        entries.contains(&"mutants.out/"),
+        ".gitignore must exclude mutants.out/"
+    );
+    assert!(
+        entries.contains(&"mutants.out.old/"),
+        ".gitignore must exclude mutants.out.old/"
+    );
+}

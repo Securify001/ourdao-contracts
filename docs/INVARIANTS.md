@@ -229,6 +229,23 @@ having the proposer silently replace it with another.
 **Tested:** ✅ `docs::attach_document_treasury_proposal_proposer_and_non_proposer`
 (`contracts/dao/src/tests/docs.rs`)
 
+### G7 — Loan-proposal quorum denominator includes the borrower (#728)
+**Statement:** `vote_on_loan_proposal` computes the required approval votes as
+`util::required_votes(proposal.active_members, threshold)` using the full
+`active_members` count snapshotted at proposal creation (#73), **including** the
+borrower even though the borrower is barred from voting via
+`Error::BorrowerCannotVote` (#327). This is intentional: keeping the borrower in
+the denominator makes loan approval marginally harder as a safeguard against
+borrower-adjacent vote manipulation (for example, preventing a single non-borrower
+from passing a 100%-threshold loan in a 2-member DAO). By contrast, early
+rejection (`remaining`) still subtracts 1 because the borrower can never cast a
+remaining vote, and `vote_on_loan_extension` uses `active_members - 1`.
+
+**Tested:** ✅ `loans::loan_proposal_quorum_higher_threshold_requires_more_votes`,
+`loans::loan_proposal_backwards_compatible_with_zero_quorum_bps`,
+`issue313_thresholds::loan_proposal_uses_quorum_bps_not_treasury_threshold`,
+`repo_hygiene::loan_proposal_quorum_denominator_is_documented`
+
 ---
 
 ---
