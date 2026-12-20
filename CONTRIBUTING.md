@@ -112,7 +112,7 @@ cargo build --locked --target wasm32v1-none --release        # wasm build
 
 `make ci` runs the all-targets check, formatting, lint, tests, coverage, and WebAssembly build — use it as your one-command pre-push check. The `make check` and `make coverage` targets reproduce their CI commands; `make fmt`, `make clippy`, `make test`, and `make build` map to the corresponding CI steps. The Docker-based reproducible build remains a separate CI gate.
 
-A separate `audit` job runs `cargo audit` against `Cargo.lock` on every push and PR (`cargo install cargo-audit --locked` once locally, then `cargo audit` or `make audit`). It's a distinct job on purpose: an advisory landing against a dependency we already know about and can't move on (see the `ed25519-dalek` note below) shouldn't block merging unrelated PRs, but it still needs to stay visible.
+A separate `supply-chain` job runs `cargo audit` and `cargo deny check advisories licenses bans sources` against `Cargo.lock` and `deny.toml` on every push and PR (`cargo install cargo-audit cargo-deny --locked` once locally, then `make audit`). It's a distinct job on purpose: an advisory landing against a dependency we already know about and can't move on (see the `ed25519-dalek` note below) shouldn't block merging unrelated PRs, but it still needs to stay visible.
 
 ### Generated ABI and TypeScript bindings
 

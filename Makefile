@@ -52,9 +52,11 @@ coverage:
 # Use this before pushing to confirm CI will pass.
 ci: check fmt clippy test coverage build
 
-# Requires `cargo install cargo-audit --locked` once.
+# Requires `cargo install cargo-audit cargo-deny --locked` once.
+# Mirrors CI's `supply-chain` job.
 audit:
 	cargo audit
+	cargo deny check advisories licenses bans sources
 
 clean:
 	cargo clean

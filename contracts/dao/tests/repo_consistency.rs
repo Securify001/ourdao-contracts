@@ -258,3 +258,43 @@ fn abi_summary_is_generated_as_readable_rust() {
     assert!(summary.contains("pub trait Contract"));
     assert!(summary.contains("fn expire_treasury_proposal("));
 }
+
+// ==================== #725: make audit matches CI supply-chain ====================
+
+#[test]
+fn make_audit_runs_cargo_audit_and_cargo_deny_like_ci() {
+    let ci = repo_file(".github/workflows/ci.yml");
+    assert!(
+        ci.contains("cargo audit")
+            && ci.contains("cargo deny check advisories licenses bans sources"),
+        "ci.yml supply-chain job must run both cargo audit and cargo deny check"
+    );
+
+    let output = Command::new("make")
+        .args(["-n", "audit"])
+        .current_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .expect("make should be installed");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let lines: Vec<&str> = stdout.lines().map(str::trim).collect();
+    assert!(
+        lines.contains(&"cargo audit"),
+        "make audit must run `cargo audit`, got:\n{stdout}"
+    );
+    assert!(
+        lines.contains(&"cargo deny check advisories licenses bans sources"),
+        "make audit must run `cargo deny check advisories licenses bans sources`, got:\n{stdout}"
+    );
+
+    let contributing = repo_file("CONTRIBUTING.md");
+    assert!(
+        contributing.contains("cargo deny check advisories licenses bans sources")
+            && contributing.contains("make audit"),
+        "CONTRIBUTING.md must document that make audit runs cargo audit and cargo deny check"
+    );
+}

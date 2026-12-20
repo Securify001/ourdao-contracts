@@ -4,7 +4,9 @@ This guide covers every admin-facing entrypoint in the DAO contract: who may
 call it, what it changes, what events it emits, and which errors it can return.
 For the meaning of each loan parameter, see
 [LOAN_POLICY_GUIDE.md](./LOAN_POLICY_GUIDE.md). For emergency response, see
-[INCIDENT_RUNBOOK.md](./INCIDENT_RUNBOOK.md).
+[INCIDENT_RUNBOOK.md](./INCIDENT_RUNBOOK.md). For the full migration procedure
+that uses the `seed_*` and `lock_seeding` entrypoints, see
+[MIGRATION.md](./MIGRATION.md).
 
 ---
 
@@ -203,6 +205,126 @@ The caller must authorize the call directly (`require_auth`).
 
 ---
 
+### Migration seeding
+
+These entrypoints populate a freshly deployed contract during the one-time
+pre-activation window between `initialize` and `lock_seeding`. Every `seed_*`
+call is admin-only (`auth_admin`), rejected once `lock_seeding` has run, and
+idempotent per key so a bad chunk can be overwritten before locking. For the
+full migration procedure, ordering rules, and verification requirements, see
+[MIGRATION.md](./MIGRATION.md).
+
+#### `seed_members(caller, members)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** writes each `Member`
+record and updates the member address list and aggregate counters
+(`TotalMembers`, `ActiveMembers`, `ActiveContributions`). Re-seeding an existing
+address subtracts its previous counts/contribution before applying the new
+record.
+
+**Validation:** caller must be an admin and seeding must still be open.
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`.
+
+#### `seed_stakes(caller, stakes)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** writes each member's
+stake amount and `StakeTime` (`last_stake`) entry, keeping `TotalStaked` equal
+to their sum (subtracting a re-seeded member's previous stake first).
+
+**Validation:** caller must be an admin, seeding must still be open, and no
+entry in `stakes` may have a negative `amount` (the entire batch is rejected
+before any write).
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`, `InvalidAmount`.
+
+#### `seed_pending_yield(caller, yields)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** writes each member's
+base-token yield snapshot as `accumulator - amount.max(0)` so
+`get_pending_yield` returns the seeded `amount` immediately regardless of the
+current accumulator value. Negative amounts seed `0`.
+
+**Validation:** caller must be an admin, seeding must still be open, and
+`accumulator - amount.max(0)` must not overflow `i128`.
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`, `ArithmeticOverflow`.
+
+#### `seed_loans(caller, loans)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** writes each `Loan`
+record, adjusts per-asset outstanding principal relative to any previously
+seeded loan with the same id, and advances `NextProposalId` past `loan.id` so
+future proposals do not collide.
+
+**Validation:** caller must be an admin and seeding must still be open. For
+every loan with status `Active`, the borrower must already be seeded with
+`has_active_loan == true`; otherwise the whole batch is rejected.
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`, `SeedLoanMemberMismatch`.
+
+#### `seed_names(caller, names)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** writes each
+`(name, owner)` entry into the name registry.
+
+**Validation:** caller must be an admin and seeding must still be open.
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`.
+
+#### `seed_docs(caller, docs)`
+
+**Who:** admin (only before `lock_seeding`). **Effect:** stores each proposal
+document hash for `(kind, proposal_id)`, advances `NextProposalId` (for `Loan`)
+or `NextTreasuryId` (for `Treasury`) past `proposal_id`, and records any
+not-yet-present id so `lock_seeding` can verify no orphaned document remains.
+
+**Validation:** caller must be an admin, seeding must still be open, and `kind`
+must be `Loan` or `Treasury` (`LoanExtension` is rejected).
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingLocked`, `InvalidProposal`.
+
+#### `lock_seeding(caller)`
+
+**Who:** admin. **Effect:** **irreversibly** sets the `MigrationSeedingLocked`
+flag, permanently closing the seeding window so all `seed_*` entrypoints reject
+subsequent calls. There is no unlock entrypoint. Call this only after the
+independent verification step in [MIGRATION.md](./MIGRATION.md) is complete.
+
+**Validation:** caller must be an admin, seeding must not already be locked,
+and every document id recorded by `seed_docs` must correspond to an existing
+loan/loan-proposal (for `Loan`) or treasury-proposal (for `Treasury`) record.
+
+**Event:** none.
+
+**Errors:** `NotAdmin`, `SeedingAlreadyLocked`, `InvalidProposal`.
+
+#### `is_seeding_locked()` (view)
+
+**Who:** anyone (read-only). **Effect:** returns whether `lock_seeding` has been
+called (`false` while the seeding window is open, `true` once it is permanently
+closed).
+
+**Validation:** none.
+
+**Event:** none.
+
+**Errors:** none.
+
+---
+
 ## Quick reference
 
 | Entrypoint | Caller | Immediate? | Event |
@@ -218,6 +340,14 @@ The caller must authorize the call directly (`require_auth`).
 | `cancel_policy_update` | admin | Yes | `pol_canc` |
 | `pause` | admin or pauser | Yes | `paused` |
 | `unpause` | admin | Yes | `unpaused` |
+| `seed_members` | admin (pre-lock) | Yes | none |
+| `seed_stakes` | admin (pre-lock) | Yes | none |
+| `seed_pending_yield` | admin (pre-lock) | Yes | none |
+| `seed_loans` | admin (pre-lock) | Yes | none |
+| `seed_names` | admin (pre-lock) | Yes | none |
+| `seed_docs` | admin (pre-lock) | Yes | none |
+| `lock_seeding` | admin (once, irreversible) | Yes | none |
+| `is_seeding_locked` | anyone (view) | Read-only | none |
 
 Event names and payloads are part of the public ABI and must not be renamed.
 The indexer depends on them.
@@ -245,7 +375,7 @@ The indexer depends on them.
 |---|---|---|
 | 1 | `AlreadyInitialized` | `initialize` |
 | 3 | `InvalidThreshold` | `initialize`, `set_consensus_threshold` |
-| 4 | `InvalidAmount` | `initialize` |
+| 4 | `InvalidAmount` | `initialize`, `seed_stakes` |
 | 5 | `InvalidLoanPolicy` | `initialize`, `set_loan_policy` |
 | 6 | `Paused` | `pause` |
 | 7 | `NotPaused` | `unpause` |
@@ -256,8 +386,13 @@ The indexer depends on them.
 | 75 | `InvalidToken` | `initialize` |
 | 76 | `TimelockNotExpired` | `execute_policy_update` |
 | 77 | `NoPendingPolicy` | `execute_policy_update`, `cancel_policy_update` |
+| 80 | `InvalidProposal` | `seed_docs`, `lock_seeding` |
 | 81 | `AlreadyPauser` | `set_pauser` |
 | 82 | `NotPauser` | `revoke_pauser` |
+| 88 | `SeedingLocked` | every `seed_*` entrypoint |
+| 89 | `SeedingAlreadyLocked` | `lock_seeding` |
+| 100 | `ArithmeticOverflow` | `seed_pending_yield` |
+| 101 | `SeedLoanMemberMismatch` | `seed_loans` |
 
 Codes are from `error.rs`, which is the source of truth. Codes are part of the
 public ABI and must never be renumbered.
