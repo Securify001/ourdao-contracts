@@ -89,3 +89,47 @@ fn policy_update_timelock_block_after_execution() {
     let updated = s.client.get_loan_policy();
     assert_eq!(updated.min_membership_duration, 72 * 60 * 60);
 }
+
+#[test]
+fn policy_update_reproposal_before_timelock_replaces_pending_and_resets_deadline() {
+    let s = setup(2);
+    let original_rate = s.client.get_loan_policy().max_interest_rate;
+
+    // First proposal, then a second one before the first timelock elapses.
+    let mut first = s.client.get_loan_policy();
+    first.max_interest_rate = 1_200;
+    s.client.propose_policy_update(&s.admin, &first);
+    let first_deadline = s.client.get_pending_policy_update().unwrap().execution_time;
+
+    advance(&s.env, crate::admin::TIMELOCK_DURATION / 2);
+
+    let mut second = s.client.get_loan_policy();
+    second.min_membership_duration = 72 * 60 * 60;
+    s.client.propose_policy_update(&s.admin, &second);
+
+    // The single pending slot now holds only the second policy, and its
+    // timelock restarts from the second proposal's timestamp.
+    let pending = s.client.get_pending_policy_update().unwrap();
+    assert_eq!(pending.policy, second);
+    assert_eq!(pending.proposed_at, s.env.ledger().timestamp());
+    assert_eq!(
+        pending.execution_time,
+        s.env.ledger().timestamp() + crate::admin::TIMELOCK_DURATION
+    );
+    assert!(pending.execution_time > first_deadline);
+
+    // The first proposal's original deadline has passed, but the pending
+    // update is the second one, so execution is still refused.
+    advance(&s.env, crate::admin::TIMELOCK_DURATION / 2 + 1);
+    let res = s.client.try_execute_policy_update(&s.admin);
+    assert_eq!(res, Err(Ok(Error::TimelockNotExpired)));
+
+    // Once the second timelock elapses, only the second policy is applied.
+    advance(&s.env, crate::admin::TIMELOCK_DURATION / 2);
+    s.client.execute_policy_update(&s.admin);
+
+    let updated = s.client.get_loan_policy();
+    assert_eq!(updated.min_membership_duration, 72 * 60 * 60);
+    assert_eq!(updated.max_interest_rate, original_rate);
+    assert!(s.client.get_pending_policy_update().is_none());
+}
