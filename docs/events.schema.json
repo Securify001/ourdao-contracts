@@ -344,7 +344,13 @@
     },
     "loan_edit": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "borrower": {"type": "string", "format": "address"},
+        "new_amount": {"type": "integer"},
+        "total_repayment": {"type": "integer"}
+      },
+      "required": ["proposal_id", "borrower", "new_amount", "total_repayment"],
       "additionalProperties": false
     },
     "prop_canc": {
@@ -379,12 +385,21 @@
     },
     "loan_wait": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "amount": {"type": "integer"}
+      },
+      "required": ["proposal_id", "amount"],
       "additionalProperties": false
     },
     "loan_rej": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "for_votes": {"type": "integer"},
+        "against_votes": {"type": "integer"}
+      },
+      "required": ["proposal_id", "for_votes", "against_votes"],
       "additionalProperties": false
     },
     "loan_appr": {
@@ -434,12 +449,21 @@
     },
     "loan_exp": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "borrower": {"type": "string", "format": "address"}
+      },
+      "required": ["proposal_id", "borrower"],
       "additionalProperties": false
     },
     "loan_dflt": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "loan_id": {"type": "integer"},
+        "borrower": {"type": "string", "format": "address"},
+        "penalty": {"type": "integer"}
+      },
+      "required": ["loan_id", "borrower", "penalty"],
       "additionalProperties": false
     },
     "ext_req": {
@@ -544,12 +568,23 @@
     },
     "tre_prop": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "id": {"type": "integer"},
+        "amount": {"type": "integer"},
+        "destination": {"type": "string", "format": "address"},
+        "private": {"type": "boolean"}
+      },
+      "required": ["id", "amount", "destination", "private"],
       "additionalProperties": false
     },
     "tre_vote": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "voter": {"type": "string", "format": "address"},
+        "support": {"type": "boolean"}
+      },
+      "required": ["proposal_id", "voter", "support"],
       "additionalProperties": false
     },
     "tre_wait": {
@@ -567,12 +602,22 @@
     },
     "tre_rej": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "for_votes": {"type": "integer"},
+        "against_votes": {"type": "integer"}
+      },
+      "required": ["proposal_id", "for_votes", "against_votes"],
       "additionalProperties": false
     },
     "tre_exec": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "amount": {"type": "integer"},
+        "destination": {"type": "string", "format": "address"}
+      },
+      "required": ["proposal_id", "amount", "destination"],
       "additionalProperties": false
     },
     "tre_exp": {
@@ -748,7 +793,12 @@
     },
     "revealed": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "proposal_id": {"type": "integer"},
+        "voter": {"type": "string", "format": "address"},
+        "support": {"type": "boolean"}
+      },
+      "required": ["proposal_id", "voter", "support"],
       "additionalProperties": false
     },
     "TtlBumped": {

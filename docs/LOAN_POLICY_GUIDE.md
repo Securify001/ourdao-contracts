@@ -440,8 +440,8 @@ LoanPolicy {
 
 ## References
 
-- `contracts/dao/src/types.rs:58–76` — `LoanPolicy` struct definition
-- `contracts/dao/src/admin.rs:8–26` — `validate_policy`
+- `contracts/dao/src/types.rs:111–129` — `LoanPolicy` struct definition
+- `contracts/dao/src/admin.rs:31–55` — `validate_policy`
 - `scripts/deploy-testnet.sh` — deploy script (add a default policy here)
 - Open issues: [#53](https://github.com/ourdao/ourdao-contracts/issues/53),
   [#54](https://github.com/ourdao/ourdao-contracts/issues/54),
