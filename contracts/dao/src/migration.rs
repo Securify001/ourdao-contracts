@@ -11,7 +11,7 @@
 ///     `lock_seeding()` has been called.
 ///   - Idempotent per key: re-seeding the same address/id overwrites, so a
 ///     bad batch can be corrected by re-sending it before `lock_seeding`.
-use soroban_sdk::{Env, Vec};
+use soroban_sdk::{symbol_short, Env, Vec};
 
 use crate::error::Error;
 use crate::storage::{self};
@@ -86,6 +86,7 @@ pub fn seed_members(
 /// subtracting a re-seeded member's previous stake first. Rejects the whole
 /// batch with `InvalidAmount` if any amount is negative, so a member's stake
 /// and the aggregate can never disagree (#720).
+#[allow(deprecated)]
 pub fn seed_stakes(
     env: &Env,
     caller: soroban_sdk::Address,
@@ -113,6 +114,11 @@ pub fn seed_stakes(
         );
     }
     storage::set_total_staked(env, total_staked);
+
+    // Indexers can't see who changed stakes, or by how much, without replaying storage (#792).
+    let batch_total: i128 = stakes.iter().map(|entry| entry.amount).sum();
+    env.events()
+        .publish((symbol_short!("stk_seed"), caller), batch_total);
 
     Ok(())
 }
